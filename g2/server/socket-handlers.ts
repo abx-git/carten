@@ -1,5 +1,6 @@
 import type { Server, Socket } from "socket.io";
 import type { ClientToServerEvents } from "@/lib/socket-events";
+import { parseDeckId } from "@/lib/cards/decks";
 import {
   generateRoomCode,
   projectRoom,
@@ -21,8 +22,7 @@ function broadcastRoom(io: Server, roomId: string) {
 }
 
 function withPlayer(socket: Socket) {
-  const link = roomStore.lookupSocket(socket.id);
-  return link;
+  return roomStore.lookupSocket(socket.id);
 }
 
 export function registerSocketHandlers(io: Server) {
@@ -39,16 +39,20 @@ export function registerSocketHandlers(io: Server) {
           if (roomStore.getRoom(roomId)) {
             throw new Error("ROOM_EXISTS");
           }
-          const room = roomStore.createRoom(
+          const deckId = parseDeckId(payload.deckId);
+          const { room, host } = roomStore.createRoom(
             roomId,
-            payload.deckId,
+            deckId,
             payload.playerName,
           );
-          const playerId = room.hostId;
 
-          roomStore.attachSocket(roomId, playerId!, socket.id);
+          roomStore.attachSocket(roomId, host.id, socket.id);
           socket.join(roomId);
-          socket.emit("room:joined", { roomId, playerId: playerId! });
+          socket.emit("room:joined", {
+            roomId,
+            seatToken: host.seatToken,
+            roomSecret: room.joinSecret,
+          });
           broadcastRoom(io, roomId);
         } catch (e) {
           emitError(socket, mapError(e));
@@ -59,17 +63,18 @@ export function registerSocketHandlers(io: Server) {
     socket.on("room:join", (payload) => {
       try {
         const roomId = payload.roomId.toUpperCase();
-        const room = roomStore.joinRoom(
+        const { player } = roomStore.joinRoom(
           roomId,
           payload.playerName,
-          payload.playerId,
+          payload.roomSecret,
+          payload.seatToken,
         );
-        const player =
-          room.players.find((p) => p.id === payload.playerId) ??
-          room.players[room.players.length - 1];
         roomStore.attachSocket(roomId, player.id, socket.id);
         socket.join(roomId);
-        socket.emit("room:joined", { roomId, playerId: player.id });
+        socket.emit("room:joined", {
+          roomId,
+          seatToken: player.seatToken,
+        });
         broadcastRoom(io, roomId);
       } catch (e) {
         emitError(socket, mapError(e));
@@ -145,7 +150,8 @@ function mapError(e: unknown): string {
     ROOM_EXISTS: "Dieser Raum existiert bereits.",
     ROOM_NOT_FOUND: "Raum nicht gefunden.",
     ROOM_FULL: "Der Raum ist voll (max. 6 Spieler).",
-    GAME_STARTED: "Das Spiel läuft bereits — du kannst nicht mehr beitreten.",
+    GAME_STARTED:
+      "Das Spiel läuft bereits — du brauchst deinen Sitz-Token zum Wiedereinstieg.",
     NOT_HOST: "Nur der Gastgeber darf das.",
     NEED_PLAYERS: "Mindestens zwei Spieler nötig.",
     NOT_PLAYING: "Es läuft gerade kein Spiel.",
@@ -157,6 +163,11 @@ function mapError(e: unknown): string {
     DECK_TOO_SMALL: "Das Kartendeck ist zu klein für diese Spieleranzahl.",
     DECK_EMPTY: "Keine Karten mehr im Stapel.",
     PLAYER_NOT_FOUND: "Spieler nicht gefunden.",
+    INVALID_ROOM_SECRET: "Der Raum-Token ist falsch.",
+    INVALID_SEAT:
+      "Dein Sitz-Token passt nicht — mit Raum-Token neu beitreten.",
+    INVALID_DECK: "Dieses Kartendeck gibt es nicht.",
+    TOO_MANY_ROOMS: "Gerade sind zu viele Räume aktiv. Bitte später erneut.",
   };
   return messages[code] ?? "Etwas ist schiefgelaufen.";
 }

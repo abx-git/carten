@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GameTable } from "@/components/game-table";
+import { RoomInvite } from "@/components/room-invite";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -24,13 +25,21 @@ import { canPlayCard } from "@/lib/game/crazy-eights";
 import type { RoomPrivateState } from "@/lib/game/types";
 import { getSocket } from "@/lib/socket-client";
 import {
-  loadPlayerId,
   loadPlayerName,
-  savePlayerId,
+  loadRoomSecret,
+  loadSeatToken,
   savePlayerName,
+  saveRoomSecret,
+  saveSeatToken,
 } from "@/lib/session";
 
-export function RoomClient({ roomId }: { roomId: string }) {
+export function RoomClient({
+  roomId,
+  initialRoomSecret = "",
+}: {
+  roomId: string;
+  initialRoomSecret?: string;
+}) {
   const code = roomId.toUpperCase();
   const [state, setState] = useState<RoomPrivateState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +48,9 @@ export function RoomClient({ roomId }: { roomId: string }) {
   const you = state?.you;
   const isHost = you?.isHost ?? false;
   const isYourTurn =
-    state?.phase === "playing" && state.currentPlayerId === you?.id;
+    state?.phase === "playing" &&
+    state.currentPlayerSlot !== null &&
+    state.currentPlayerSlot === you?.slot;
 
   const playableIds = new Set<string>();
   if (you && state?.topDiscard) {
@@ -51,14 +62,26 @@ export function RoomClient({ roomId }: { roomId: string }) {
   useEffect(() => {
     const socket = getSocket();
     const playerName = loadPlayerName() || "Spieler";
-    const playerId = loadPlayerId();
+    const seatToken = loadSeatToken(code);
+    const storedSecret = loadRoomSecret(code);
+    const roomSecret = storedSecret || initialRoomSecret;
+    if (initialRoomSecret && !storedSecret) {
+      saveRoomSecret(code, initialRoomSecret);
+    }
 
     const onConnect = () => setConnected(true);
     const onDisconnect = () => setConnected(false);
     const onState = (s: RoomPrivateState) => setState(s);
     const onError = (message: string) => setError(message);
-    const onJoined = ({ playerId: id }: { playerId: string }) => {
-      savePlayerId(id);
+    const onJoined = ({
+      seatToken: nextSeat,
+      roomSecret: nextRoom,
+    }: {
+      seatToken: string;
+      roomSecret?: string;
+    }) => {
+      saveSeatToken(code, nextSeat);
+      if (nextRoom) saveRoomSecret(code, nextRoom);
     };
 
     socket.on("connect", onConnect);
@@ -69,10 +92,20 @@ export function RoomClient({ roomId }: { roomId: string }) {
 
     if (!socket.connected) socket.connect();
     savePlayerName(playerName);
+
+    if (!seatToken && !roomSecret) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- missing invite credentials
+      setError(
+        "Raum-Token fehlt. Tritt über die Lobby mit Token bei oder öffne den Einladungslink.",
+      );
+      return;
+    }
+
     socket.emit("room:join", {
       roomId: code,
       playerName,
-      playerId: playerId || undefined,
+      roomSecret: roomSecret || "",
+      seatToken: seatToken || undefined,
     });
 
     return () => {
@@ -82,7 +115,7 @@ export function RoomClient({ roomId }: { roomId: string }) {
       socket.off("room:error", onError);
       socket.off("room:joined", onJoined);
     };
-  }, [code]);
+  }, [code, initialRoomSecret]);
 
   const socket = getSocket();
 
@@ -180,6 +213,9 @@ export function RoomClient({ roomId }: { roomId: string }) {
         </div>
 
         <aside className="space-y-4">
+          {isHost && state.phase === "lobby" ? (
+            <RoomInvite roomId={state.id} />
+          ) : null}
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Spieler</CardTitle>
@@ -187,9 +223,9 @@ export function RoomClient({ roomId }: { roomId: string }) {
             <CardContent className="space-y-2">
               {state.players.map((p) => (
                 <div
-                  key={p.id}
+                  key={p.slot}
                   className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${
-                    p.id === state.currentPlayerId
+                    p.slot === state.currentPlayerSlot
                       ? "border-primary bg-primary/5"
                       : ""
                   }`}

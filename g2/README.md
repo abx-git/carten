@@ -4,12 +4,14 @@
 
 ## Ablauf
 
-1. Lobby: Namen eingeben, Raum erstellen oder per ID beitreten  
+1. Lobby: Namen eingeben, Raum erstellen oder mit **Raum-ID + geheimem Raum-Token** beitreten  
 2. Gastgeber wählt das Kartendeck (32 oder 52 Karten) und startet bei mindestens zwei Spielern  
 3. Am Zug: passende Karte legen (Farbe oder Wert, 8 = Joker) oder ziehen  
 4. Wer zuerst alle Karten abgelegt hat, gewinnt  
 
-Raumzustand liegt im Server-Arbeitsspeicher (für Demos und kleine Gruppen). Für dauerhafte Räume über Neustarts hinweg bräuchtest du später einen externen Store.
+Jeder Raum hat einen **geheimen Join-Token** (vom Gastgeber weitergeben). Jeder Spieler erhält einen **Sitz-Token** nur für sich (lokal gespeichert) zum Wiederverbinden.
+
+Raumzustand liegt im Server-Arbeitsspeicher; leere Räume werden entfernt, wenn niemand verbunden ist.
 
 ## Starten
 

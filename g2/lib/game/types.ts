@@ -3,7 +3,7 @@ import type { DeckId, PlayingCard } from "@/lib/cards/types";
 export type RoomPhase = "lobby" | "playing" | "finished";
 
 export type PlayerPublic = {
-  id: string;
+  slot: number;
   name: string;
   connected: boolean;
   handCount: number;
@@ -19,11 +19,10 @@ export type RoomPublicState = {
   phase: RoomPhase;
   deckId: DeckId;
   players: PlayerPublic[];
-  hostId: string;
   topDiscard: PlayingCard | null;
   drawPileCount: number;
-  currentPlayerId: string | null;
-  winnerId: string | null;
+  currentPlayerSlot: number | null;
+  winnerSlot: number | null;
   log: string[];
 };
 

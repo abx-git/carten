@@ -22,16 +22,17 @@ export function GameTable({
   onPlayCard,
   onDraw,
 }: GameTableProps) {
-  const youId = state.you?.id;
-  const ordered = orderSeats(state.players, youId);
+  const youSlot = state.you?.slot;
+  const ordered = orderSeats(state.players, youSlot);
   const currentName =
-    state.players.find((p) => p.id === state.currentPlayerId)?.name ?? "—";
+    state.players.find((p) => p.slot === state.currentPlayerSlot)?.name ??
+    "—";
 
   const statusLine =
     state.phase === "lobby"
       ? "Warte auf den Start …"
       : state.phase === "finished"
-        ? `${state.players.find((p) => p.id === state.winnerId)?.name ?? "Jemand"} gewinnt!`
+        ? `${state.players.find((p) => p.slot === state.winnerSlot)?.name ?? "Jemand"} gewinnt!`
         : isYourTurn
           ? "Du bist am Zug"
           : `${currentName} ist am Zug`;
@@ -213,8 +214,8 @@ function PlayerHand({
   );
 }
 
-function orderSeats(players: PlayerPublic[], youId: string | undefined) {
-  if (!youId) {
+function orderSeats(players: PlayerPublic[], youSlot: number | undefined) {
+  if (youSlot === undefined) {
     return {
       top: players,
       left: [] as PlayerPublic[],
@@ -222,7 +223,7 @@ function orderSeats(players: PlayerPublic[], youId: string | undefined) {
       bottom: null as PlayerPublic | null,
     };
   }
-  const idx = players.findIndex((p) => p.id === youId);
+  const idx = players.findIndex((p) => p.slot === youSlot);
   const rotated = [...players.slice(idx), ...players.slice(0, idx)];
   const [bottom, ...others] = rotated;
   const top: PlayerPublic[] = [];
@@ -251,7 +252,7 @@ function SeatRow({
   return (
     <div className="flex flex-wrap items-end justify-center gap-8 px-2 pb-2 pt-1">
       {seats.map((p) => (
-        <SeatAnchor key={p.id} player={p} state={state} position="top" />
+        <SeatAnchor key={p.slot} player={p} state={state} position="top" />
       ))}
     </div>
   );
@@ -275,7 +276,7 @@ function SideSeats({
       )}
     >
       {seats.map((p) => (
-        <SeatAnchor key={p.id} player={p} state={state} position={side} />
+        <SeatAnchor key={p.slot} player={p} state={state} position={side} />
       ))}
     </div>
   );
@@ -292,7 +293,8 @@ function SeatAnchor({
   position: "top" | "bottom" | "left" | "right";
   className?: string;
 }) {
-  const active = state.currentPlayerId === player.id && state.phase === "playing";
+  const active =
+    state.currentPlayerSlot === player.slot && state.phase === "playing";
   const showHand = state.phase !== "lobby" && player.handCount > 0;
 
   return (

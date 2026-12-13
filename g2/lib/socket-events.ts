@@ -6,12 +6,12 @@ export type ClientToServerEvents = {
     playerName: string;
     deckId: DeckId;
     roomId?: string;
-    playerId?: string;
   }) => void;
   "room:join": (payload: {
     roomId: string;
     playerName: string;
-    playerId?: string;
+    roomSecret: string;
+    seatToken?: string;
   }) => void;
   "room:set-deck": (payload: { deckId: DeckId }) => void;
   "game:start": () => void;
@@ -23,5 +23,9 @@ export type ClientToServerEvents = {
 export type ServerToClientEvents = {
   "room:state": (state: RoomPrivateState) => void;
   "room:error": (message: string) => void;
-  "room:joined": (payload: { roomId: string; playerId: string }) => void;
+  "room:joined": (payload: {
+    roomId: string;
+    seatToken: string;
+    roomSecret?: string;
+  }) => void;
 };

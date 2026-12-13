@@ -78,6 +78,11 @@ export function getDeck(id: DeckId): DeckDefinition {
   return deck;
 }
 
+export function parseDeckId(id: string): DeckId {
+  if (id in DECK_CATALOG) return id as DeckId;
+  throw new Error("INVALID_DECK");
+}
+
 export function suitGlyph(suit: Suit): string {
   const map: Record<Suit, string> = {
     hearts: "♥",

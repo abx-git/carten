@@ -1,4 +1,5 @@
-import { getDeck } from "@/lib/cards/decks";
+import { randomBytes } from "node:crypto";
+import { getDeck, parseDeckId } from "@/lib/cards/decks";
 import type { DeckId } from "@/lib/cards/types";
 import type { PlayingCard } from "@/lib/cards/types";
 import {
@@ -12,15 +13,17 @@ import type {
   PlayerPublic,
   RoomPhase,
   RoomPrivateState,
-  RoomPublicState,
 } from "@/lib/game/types";
+import { generateSecret, secretsEqual } from "@/server/crypto";
 
 const MAX_PLAYERS = 6;
+const MAX_ROOMS = 400;
 const CARDS_PER_PLAYER = 7;
 const MAX_LOG = 30;
 
 type InternalPlayer = {
   id: string;
+  seatToken: string;
   name: string;
   socketId: string;
   hand: PlayingCard[];
@@ -29,6 +32,7 @@ type InternalPlayer = {
 
 export type Room = {
   id: string;
+  joinSecret: string;
   deckId: DeckId;
   hostId: string;
   phase: RoomPhase;
@@ -41,10 +45,7 @@ export type Room = {
 };
 
 function createPlayerId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `p-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  return randomBytes(16).toString("hex");
 }
 
 function pushLog(room: Room, line: string) {
@@ -58,9 +59,13 @@ function nextPlayerId(room: Room, fromId: string): string {
   return room.players[next].id;
 }
 
-function toPublicPlayer(p: InternalPlayer, room: Room): PlayerPublic {
+function playerSlot(room: Room, playerId: string): number {
+  return room.players.findIndex((p) => p.id === playerId);
+}
+
+function toPublicPlayer(p: InternalPlayer, room: Room, slot: number): PlayerPublic {
   return {
-    id: p.id,
+    slot,
     name: p.name,
     connected: p.connected,
     handCount: p.hand.length,
@@ -76,33 +81,49 @@ export function projectRoom(
     room.discardPile.length > 0
       ? room.discardPile[room.discardPile.length - 1]
       : null;
-  const base: RoomPublicState = {
+  const rawCurrent =
+    room.currentPlayerId === null
+      ? -1
+      : playerSlot(room, room.currentPlayerId);
+  const currentPlayerSlot = rawCurrent < 0 ? null : rawCurrent;
+  const rawWinner =
+    room.winnerId === null ? -1 : playerSlot(room, room.winnerId);
+  const winnerSlot = rawWinner < 0 ? null : rawWinner;
+
+  const players = room.players.map((p, slot) => toPublicPlayer(p, room, slot));
+
+  const base = {
     id: room.id,
     phase: room.phase,
     deckId: room.deckId,
-    players: room.players.map((p) => toPublicPlayer(p, room)),
-    hostId: room.hostId,
+    players,
     topDiscard,
     drawPileCount: room.drawPile.length,
-    currentPlayerId: room.currentPlayerId,
-    winnerId: room.winnerId,
+    currentPlayerSlot,
+    winnerSlot,
     log: room.log,
   };
+
   const viewer = viewerPlayerId
     ? room.players.find((p) => p.id === viewerPlayerId)
     : undefined;
-  const you: PlayerPrivate | null = viewer
-  ? {
-      ...toPublicPlayer(viewer, room),
-      hand: [...viewer.hand],
-    }
-  : null;
+  const you: PlayerPrivate | null =
+    viewer && viewerPlayerId
+      ? {
+          ...toPublicPlayer(viewer, room, playerSlot(room, viewerPlayerId)),
+          hand: [...viewer.hand],
+        }
+      : null;
+
   return { ...base, you };
 }
 
 export class RoomStore {
   private rooms = new Map<string, Room>();
-  private socketToPlayer = new Map<string, { roomId: string; playerId: string }>();
+  private socketToPlayer = new Map<
+    string,
+    { roomId: string; playerId: string }
+  >();
 
   getRoom(roomId: string): Room | undefined {
     return this.rooms.get(roomId.toUpperCase());
@@ -128,13 +149,22 @@ export class RoomStore {
     const room = this.getRoom(link.roomId);
     const player = room?.players.find((p) => p.id === link.playerId);
     if (player) player.connected = false;
+    if (room && !room.players.some((p) => p.connected)) {
+      this.rooms.delete(room.id);
+    }
   }
 
   lookupSocket(socketId: string) {
     return this.socketToPlayer.get(socketId);
   }
 
-  createRoom(roomId: string, deckId: DeckId, hostName: string): Room {
+  createRoom(roomId: string, deckId: DeckId, hostName: string): {
+    room: Room;
+    host: InternalPlayer;
+  } {
+    if (this.rooms.size >= MAX_ROOMS) {
+      throw new Error("TOO_MANY_ROOMS");
+    }
     const id = roomId.toUpperCase();
     if (this.rooms.has(id)) {
       throw new Error("ROOM_EXISTS");
@@ -142,7 +172,8 @@ export class RoomStore {
     const hostId = createPlayerId();
     const room: Room = {
       id,
-      deckId,
+      joinSecret: generateSecret(),
+      deckId: parseDeckId(deckId),
       hostId,
       phase: "lobby",
       players: [],
@@ -153,56 +184,67 @@ export class RoomStore {
       log: [],
     };
     pushLog(room, `Raum ${id} erstellt.`);
-    const host = this.addPlayerInternal(room, hostName, "");
-    host.id = hostId;
-    room.hostId = hostId;
+    const host = this.addPlayerInternal(room, hostName, hostId);
     room.players.push(host);
     this.rooms.set(id, room);
-    return room;
+    return { room, host };
   }
 
   private addPlayerInternal(
     room: Room,
     name: string,
-    socketId: string,
+    id: string,
   ): InternalPlayer {
     return {
-      id: createPlayerId(),
+      id,
+      seatToken: generateSecret(),
       name: name.trim().slice(0, 24) || "Spieler",
-      socketId,
+      socketId: "",
       hand: [],
-      connected: Boolean(socketId),
+      connected: false,
     };
   }
 
-  joinRoom(roomId: string, name: string, existingPlayerId?: string): Room {
+  joinRoom(
+    roomId: string,
+    name: string,
+    roomSecret: string,
+    seatToken?: string,
+  ): { room: Room; player: InternalPlayer; reconnected: boolean } {
     const room = this.getRoom(roomId);
     if (!room) throw new Error("ROOM_NOT_FOUND");
 
-    if (existingPlayerId) {
-      const existing = room.players.find((p) => p.id === existingPlayerId);
+    if (seatToken) {
+      const existing = room.players.find((p) =>
+        secretsEqual(p.seatToken, seatToken),
+      );
       if (existing) {
         existing.name = name.trim().slice(0, 24) || existing.name;
-        return room;
+        return { room, player: existing, reconnected: true };
       }
+      throw new Error("INVALID_SEAT");
+    }
+
+    if (!roomSecret || !secretsEqual(room.joinSecret, roomSecret)) {
+      throw new Error("INVALID_ROOM_SECRET");
     }
 
     if (room.phase !== "lobby") throw new Error("GAME_STARTED");
-
     if (room.players.length >= MAX_PLAYERS) throw new Error("ROOM_FULL");
-    const player = this.addPlayerInternal(room, name, "");
+
+    const player = this.addPlayerInternal(room, name, createPlayerId());
     room.players.push(player);
     pushLog(room, `${player.name} ist dem Raum beigetreten.`);
-    return room;
+    return { room, player, reconnected: false };
   }
 
-  setDeck(roomId: string, hostPlayerId: string, deckId: DeckId) {
+  setDeck(roomId: string, hostPlayerId: string, deckId: string) {
     const room = this.getRoom(roomId);
     if (!room) throw new Error("ROOM_NOT_FOUND");
     if (room.hostId !== hostPlayerId) throw new Error("NOT_HOST");
     if (room.phase !== "lobby") throw new Error("GAME_STARTED");
-    room.deckId = deckId;
-    pushLog(room, `Kartendeck gewechselt: ${getDeck(deckId).name}.`);
+    room.deckId = parseDeckId(deckId);
+    pushLog(room, `Kartendeck gewechselt: ${getDeck(room.deckId).name}.`);
   }
 
   startGame(roomId: string, hostPlayerId: string) {
@@ -255,7 +297,10 @@ export class RoomStore {
 
     player.hand = nextHand;
     room.discardPile.push(card);
-    pushLog(room, `${player.name} legt ${card.rank}${card.suit === "hearts" ? "♥" : ""}.`);
+    pushLog(
+      room,
+      `${player.name} legt ${card.rank}${card.suit === "hearts" ? "♥" : ""}.`,
+    );
 
     if (player.hand.length === 0) {
       room.phase = "finished";
@@ -321,9 +366,10 @@ export const roomStore = new RoomStore();
 
 export function generateRoomCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = randomBytes(6);
   let code = "";
   for (let i = 0; i < 6; i += 1) {
-    code += chars[Math.floor(Math.random() * chars.length)];
+    code += chars[bytes[i]! % chars.length];
   }
   return code;
 }

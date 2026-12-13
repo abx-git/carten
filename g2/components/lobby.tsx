@@ -23,7 +23,12 @@ import {
 import { listDeckOptions } from "@/lib/cards/decks";
 import type { DeckId } from "@/lib/cards/types";
 import { getSocket } from "@/lib/socket-client";
-import { loadPlayerName, savePlayerName } from "@/lib/session";
+import {
+  loadPlayerName,
+  savePlayerName,
+  saveRoomSecret,
+  saveSeatToken,
+} from "@/lib/session";
 
 function randomRoomCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -42,6 +47,7 @@ export function Lobby() {
   );
   const [deckId, setDeckId] = useState<DeckId>("french-52");
   const [joinId, setJoinId] = useState("");
+  const [joinToken, setJoinToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -51,7 +57,17 @@ export function Lobby() {
       setError(message);
       setPending(false);
     };
-    const onJoined = ({ roomId }: { roomId: string }) => {
+    const onJoined = ({
+      roomId,
+      seatToken,
+      roomSecret,
+    }: {
+      roomId: string;
+      seatToken: string;
+      roomSecret?: string;
+    }) => {
+      saveSeatToken(roomId, seatToken);
+      if (roomSecret) saveRoomSecret(roomId, roomSecret);
       setPending(false);
       router.push(`/room/${roomId}`);
     };
@@ -99,9 +115,18 @@ export function Lobby() {
       setError("Gib eine gültige Raum-ID ein.");
       return;
     }
+    const token = joinToken.trim();
+    if (token.length < 8) {
+      setError("Gib den geheimen Raum-Token vom Gastgeber ein.");
+      return;
+    }
     setError(null);
     setPending(true);
-    connect().emit("room:join", { roomId: code, playerName });
+    connect().emit("room:join", {
+      roomId: code,
+      playerName,
+      roomSecret: token,
+    });
   };
 
   return (
@@ -110,7 +135,7 @@ export function Lobby() {
         <CardHeader>
           <CardTitle>Raum erstellen</CardTitle>
           <CardDescription>
-            Du bist Gastgeber und teilst die Raum-ID mit Freunden.
+            Du bist Gastgeber und teilst Raum-ID plus geheimen Token.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -159,7 +184,7 @@ export function Lobby() {
         <CardHeader>
           <CardTitle>Raum beitreten</CardTitle>
           <CardDescription>
-            Gleiche Raum-ID eingeben wie der Gastgeber.
+            Raum-ID und geheimen Token vom Gastgeber eingeben.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -179,6 +204,17 @@ export function Lobby() {
               onChange={(e) => setJoinId(e.target.value.toUpperCase())}
               placeholder="z. B. H7K2M9"
               className="font-mono tracking-widest uppercase"
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="room-token">Raum-Token</Label>
+            <Input
+              id="room-token"
+              value={joinToken}
+              onChange={(e) => setJoinToken(e.target.value)}
+              placeholder="Geheimer Einladungs-Token"
+              className="font-mono text-sm"
+              autoComplete="off"
             />
           </div>
           <Button
