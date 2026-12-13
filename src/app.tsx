@@ -232,7 +232,19 @@ export function App() {
           ) : null}
 
           {tab === "roadmap" ? (
-            <Box class="mock-grid">
+            <>
+              <p class="small" style={{ marginBottom: "1rem" }}>
+                Architektur-Handbuch zu diesen Karten (OAuth, Webhooks, Theme,
+                GMC, 404):{" "}
+                <a
+                  href="https://github.com/abx-git/carten/blob/main/docs/SHOPIFY-HANDBUCH.md"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  SHOPIFY-HANDBUCH.md
+                </a>
+              </p>
+              <Box class="mock-grid">
               <Box class="mock-card">
                 <span class="badge">Shopify OAuth</span>
                 <h4>read_products · write_products · read_themes</h4>
@@ -246,6 +258,13 @@ export function App() {
                 <h4>products/update · inventory_levels/update</h4>
                 <p class="small">
                   Automatische Gegenprüfung bei Preis- und Bestandsänderungen.
+                </p>
+              </Box>
+              <Box class="mock-card">
+                <span class="badge">Theme App Extension</span>
+                <h4>App Embed · JSON-LD aus Metafield</h4>
+                <p class="small">
+                  Freigegebener Patch aus dem MVP-Generator direkt in der PDP.
                 </p>
               </Box>
               <Box class="mock-card">
@@ -265,6 +284,7 @@ export function App() {
                 </p>
               </Box>
             </Box>
+            </>
           ) : null}
         </section>
       ) : null}

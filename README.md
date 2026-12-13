@@ -46,6 +46,8 @@ VITE_CORS_PROXY=https://dein-worker.example/?url={url}
 - Google Merchant API (`productstatuses`)
 - Automatische 301-Weiterleitungen bei 404-Produkt-URLs
 
+**Handbuch (Demo-Liste → echte App-Architektur):** [docs/SHOPIFY-HANDBUCH.md](./docs/SHOPIFY-HANDBUCH.md)
+
 ## Lizenz
 
 Privates Projekt — siehe Repository-Inhaber.
