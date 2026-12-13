@@ -1,3 +1,16 @@
+# Repository
+
+Dieses Repository enthält zwei Web-Apps:
+
+| Ordner | Beschreibung |
+|--------|----------------|
+| `/` (Root) | **Cards** — Karteikarten lokal im Browser |
+| `g2/` | **g2** — Multiplayer-Karten per Raum-ID (Echtzeit) |
+
+Details zu **g2** stehen in [g2/README.md](./g2/README.md).
+
+---
+
 # Cards
 
 **Cards** ist eine kleine Karteikarten-App: Stapel anlegen, Vorder- und Rückseiten pflegen und im Lernmodus üben. Alle Daten bleiben im Browser (`localStorage`) — kein Server, kein Login.
