@@ -2,42 +2,28 @@
 
 Quellcode: [github.com/abx-git/carten](https://github.com/abx-git/carten)
 
-## GitHub Pages (Carten-UI)
+## GitHub Pages + Supabase (empfohlen)
 
-Die **Weboberfläche** von Carten (`g2`) wird bei jedem Push auf `main` gebaut und unter **GitHub Pages** veröffentlicht:
+1. **Supabase** nach [g2/supabase/README.md](g2/supabase/README.md) einrichten (Migration + Edge Function `carten`).
+2. GitHub-Variablen **`SUPABASE_URL`** und **`SUPABASE_ANON_KEY`** setzen.
+3. **Pages** aktivieren (Settings → Pages → Source: GitHub Actions).
 
-**https://abx-git.github.io/carten/**
+App-URL: **https://abx-git.github.io/carten/**
 
-Der Workflow ist [`.github/workflows/pages.yml`](.github/workflows/pages.yml). GitHub Pages liefert nur **statische Dateien** — kein Node, keine WebSockets auf `github.io` selbst.
+Mehrspieler läuft über Supabase (Postgres + Realtime + Edge Function), nicht über `github.io` selbst.
 
-### Mehrspieler aktivieren
+## Lokal
 
-1. **Server** einmal hosten (Docker-Image aus CI: `ghcr.io/abx-git/carten-g2:latest`, oder Render-Blueprint `render.yaml`).
-2. Im GitHub-Repo **Settings → Secrets and variables → Actions → Variables** die Variable **`SOCKET_URL`** setzen (z. B. `https://carten-g2.onrender.com`, ohne Slash am Ende).
-3. Workflow **Deploy GitHub Pages** erneut ausführen (Push auf `main` oder manuell unter Actions).
+**Mit Supabase:** `g2/.env.local` mit URL + anon key, dann `cd g2 && npm run dev`.
 
-Die gebaute Seite verbindet sich dann mit diesem Server für Echtzeit-Spiel.
+**Ohne Supabase:** `cd g2 && npm run dev` — eingebauter Socket-Server auf Port 3852.
 
-### Lokal mit Server
+## Optional: Docker / Render
 
-```bash
-cd g2
-npm install
-npm run dev
-```
-
-## Optional: nur Server (ohne Pages)
-
-```bash
-docker pull ghcr.io/abx-git/carten-g2:latest
-docker run --rm -p 3852:3852 -e PORT=3852 ghcr.io/abx-git/carten-g2:latest
-```
-
-## Karteikarten (Repo-Root)
-
-Die App im Repo-Root (`Cards`) ist rein lokal im Browser — für GitHub Pages ist nicht vorgesehen; lokal: `npm run dev` im Root.
+Legacy-Node-Server (`ghcr.io/abx-git/carten-g2`, `render.yaml`) nur nötig, wenn du **kein** Supabase nutzt.
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) baut Root und `g2` bei jedem Push.  
-[`.github/workflows/publish-g2-container.yml`](.github/workflows/publish-g2-container.yml) pusht das Docker-Image nach GHCR.
+- [`.github/workflows/pages.yml`](.github/workflows/pages.yml) — statischer Carten-Build für Pages  
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — Builds  
+- [`.github/workflows/publish-g2-container.yml`](.github/workflows/publish-g2-container.yml) — Docker (optional)

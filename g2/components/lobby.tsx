@@ -14,8 +14,10 @@ import {
 } from "@/components/ui/select";
 import { listDeckOptions } from "@/lib/cards/decks";
 import type { DeckId } from "@/lib/cards/types";
-import { getSocket, isSocketConfigured } from "@/lib/socket-client";
+import { cartenEnter } from "@/lib/carten/api";
+import { getSocket } from "@/lib/socket-client";
 import { whenSocketReady } from "@/lib/socket-connect";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { loadPlayerName, savePlayerName, saveSeatToken } from "@/lib/session";
 
 function suggestRoom(): string {
@@ -41,7 +43,10 @@ export function Lobby() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const useSupabase = isSupabaseConfigured();
+
   useEffect(() => {
+    if (useSupabase) return undefined;
     const socket = getSocket();
     const onError = (message: string) => {
       setError(message);
@@ -51,7 +56,7 @@ export function Lobby() {
     return () => {
       socket.off("room:error", onError);
     };
-  }, []);
+  }, [useSupabase]);
 
   const enter = async () => {
     const playerName = name.trim();
@@ -69,6 +74,17 @@ export function Lobby() {
     savePlayerName(playerName);
 
     try {
+      if (useSupabase) {
+        const res = await cartenEnter({
+          roomId: room,
+          playerName,
+          deckId,
+        });
+        if (res.seatToken) saveSeatToken(room, res.seatToken);
+        router.push(`/room?code=${encodeURIComponent(room)}`);
+        return;
+      }
+
       const socket = await whenSocketReady();
       await new Promise<void>((resolve, reject) => {
         const onErr = (msg: string) => {
@@ -121,17 +137,20 @@ export function Lobby() {
         </p>
       </div>
 
-      {!isSocketConfigured() ? (
+      {!useSupabase ? (
         <p
           className="rounded-xl border border-amber-500/35 bg-amber-950/45 px-3 py-2 text-sm text-amber-100"
           role="status"
         >
-          Mehrspieler braucht einen Carten-Server. Trage unter GitHub{" "}
-          <span className="font-mono text-xs">Settings → Variables → SOCKET_URL</span>{" "}
-          die URL deines Node-Servers ein (z. B. von Render, siehe DEPLOY.md) und
-          deploye erneut — oder spiele lokal mit{" "}
-          <span className="font-mono text-xs">npm run dev</span> in{" "}
-          <span className="font-mono text-xs">g2</span>.
+          Für Online-Spiel: Supabase-Projekt anlegen und{" "}
+          <span className="font-mono text-xs">NEXT_PUBLIC_SUPABASE_URL</span> sowie{" "}
+          <span className="font-mono text-xs">NEXT_PUBLIC_SUPABASE_ANON_KEY</span>{" "}
+          setzen (GitHub Actions Variables oder lokal in{" "}
+          <span className="font-mono text-xs">g2/.env.local</span>). Siehe{" "}
+          <span className="font-mono text-xs">g2/supabase/README.md</span>. Ohne
+          Supabase: <span className="font-mono text-xs">npm run dev</span> im
+          Ordner <span className="font-mono text-xs">g2</span> (eingebauter
+          Socket-Server).
         </p>
       ) : null}
 

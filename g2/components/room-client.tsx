@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { GameTable } from "@/components/game-table";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -11,11 +11,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  cartenBeginDealing,
+  cartenDeal,
+  cartenEnter,
+  cartenPlay,
+  cartenReset,
+  cartenReveal,
+  cartenSetDeck,
+  subscribeCartenRoom,
+} from "@/lib/carten/api";
 import { getDeck, listDeckOptions } from "@/lib/cards/decks";
 import type { DeckId } from "@/lib/cards/types";
 import type { RoomPrivateState } from "@/lib/game/types";
 import { getSocket } from "@/lib/socket-client";
 import { whenSocketReady } from "@/lib/socket-connect";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import {
   loadPlayerName,
   loadSeatToken,
@@ -25,20 +36,62 @@ import {
 
 export function RoomClient({ roomId }: { roomId: string }) {
   const code = roomId.toUpperCase();
+  const useSupabase = isSupabaseConfigured();
   const [state, setState] = useState<RoomPrivateState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [, setSeatToken] = useState("");
 
   const you = state?.you;
   const isHost = you?.isHost ?? false;
   const isDealer = you?.isDealer ?? false;
 
   useEffect(() => {
-    const socket = getSocket();
     const playerName = loadPlayerName() || "Spieler";
-    const seatToken = loadSeatToken(code);
+    savePlayerName(playerName);
+  }, []);
 
+  useEffect(() => {
+    const playerName = loadPlayerName() || "Spieler";
+    let unsubscribe: (() => void) | undefined;
+
+    if (useSupabase) {
+      void (async () => {
+        try {
+          const token = loadSeatToken(code);
+          const res = await cartenEnter({
+            roomId: code,
+            playerName,
+            seatToken: token || undefined,
+          });
+          saveSeatToken(code, res.seatToken ?? token);
+          if (res.seatToken) setSeatToken(res.seatToken);
+          setState(res.state);
+          setConnected(true);
+          setError(null);
+          const activeToken = res.seatToken ?? token;
+          if (activeToken) {
+            unsubscribe = subscribeCartenRoom(
+              code,
+              activeToken,
+              (s) => {
+                setState(s);
+                setError(null);
+              },
+              (msg) => setError(msg),
+            );
+          }
+        } catch (e) {
+          setError(
+            e instanceof Error ? e.message : "Konnte den Raum nicht laden.",
+          );
+        }
+      })();
+      return () => unsubscribe?.();
+    }
+
+    const socket = getSocket();
     const onConnect = () => setConnected(true);
     const onDisconnect = () => setConnected(false);
     const onState = (s: RoomPrivateState) => {
@@ -48,6 +101,7 @@ export function RoomClient({ roomId }: { roomId: string }) {
     const onError = (message: string) => setError(message);
     const onJoined = ({ seatToken: token }: { seatToken: string }) => {
       saveSeatToken(code, token);
+      setSeatToken(token);
     };
 
     socket.on("connect", onConnect);
@@ -56,14 +110,13 @@ export function RoomClient({ roomId }: { roomId: string }) {
     socket.on("room:error", onError);
     socket.on("room:joined", onJoined);
 
-    savePlayerName(playerName);
     void (async () => {
       try {
         const ready = await whenSocketReady();
         ready.emit("room:enter", {
           roomId: code,
           playerName,
-          seatToken: seatToken || undefined,
+          seatToken: loadSeatToken(code) || undefined,
         });
       } catch {
         setError("Keine Verbindung zum Server.");
@@ -77,8 +130,21 @@ export function RoomClient({ roomId }: { roomId: string }) {
       socket.off("room:error", onError);
       socket.off("room:joined", onJoined);
     };
-  }, [code, retry]);
+  }, [code, retry, useSupabase]);
 
+  const runSupabase = useCallback(
+    async (fn: () => Promise<RoomPrivateState>) => {
+      try {
+        setState(await fn());
+        setError(null);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Aktion fehlgeschlagen.");
+      }
+    },
+    [],
+  );
+
+  const token = loadSeatToken(code);
   const socket = getSocket();
 
   if (!state) {
@@ -128,19 +194,47 @@ export function RoomClient({ roomId }: { roomId: string }) {
         <HostPanel
           deckId={state.deckId}
           playerCount={state.players.length}
-          onDeck={(id) => socket.emit("room:set-deck", { deckId: id })}
-          onStart={() => socket.emit("game:begin-dealing")}
+          onDeck={(id) => {
+            if (useSupabase && token) {
+              void runSupabase(() => cartenSetDeck(token, code, id));
+            } else {
+              socket.emit("room:set-deck", { deckId: id });
+            }
+          }}
+          onStart={() => {
+            if (useSupabase && token) {
+              void runSupabase(() => cartenBeginDealing(token, code));
+            } else {
+              socket.emit("game:begin-dealing");
+            }
+          }}
         />
       ) : null}
 
       <GameTable
         state={state}
         isDealer={isDealer}
-        onPlayCard={(cardId) => socket.emit("game:play", { cardId })}
-        onReveal={(count) => socket.emit("game:reveal", { count })}
-        onDeal={(cardsPerPlayer) =>
-          socket.emit("game:deal", { cardsPerPlayer })
-        }
+        onPlayCard={(cardId) => {
+          if (useSupabase && token) {
+            void runSupabase(() => cartenPlay(token, code, cardId));
+          } else {
+            socket.emit("game:play", { cardId });
+          }
+        }}
+        onReveal={(count) => {
+          if (useSupabase && token) {
+            void runSupabase(() => cartenReveal(token, code, count));
+          } else {
+            socket.emit("game:reveal", { count });
+          }
+        }}
+        onDeal={(cardsPerPlayer) => {
+          if (useSupabase && token) {
+            void runSupabase(() => cartenDeal(token, code, cardsPerPlayer));
+          } else {
+            socket.emit("game:deal", { cardsPerPlayer });
+          }
+        }}
       />
 
       {isHost && state.phase !== "lobby" ? (
@@ -148,7 +242,13 @@ export function RoomClient({ roomId }: { roomId: string }) {
           type="button"
           variant="outline"
           className="w-full"
-          onClick={() => socket.emit("game:reset")}
+          onClick={() => {
+            if (useSupabase && token) {
+              void runSupabase(() => cartenReset(token, code));
+            } else {
+              socket.emit("game:reset");
+            }
+          }}
         >
           Neue Runde
         </Button>
