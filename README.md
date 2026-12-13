@@ -9,7 +9,7 @@ Dieses Repository enthält zwei Web-Apps:
 
 Details zu **g2** stehen in [g2/README.md](./g2/README.md).
 
-**GitHub:** [abx-git/carten](https://github.com/abx-git/carten) — Deployment (CI, Docker, Render) in [DEPLOY.md](./DEPLOY.md).
+**GitHub:** [abx-git/carten](https://github.com/abx-git/carten) — **Carten live:** [abx-git.github.io/carten](https://abx-git.github.io/carten/) (GitHub Pages). Mehrspieler-Server: [DEPLOY.md](./DEPLOY.md).
 
 ---
 

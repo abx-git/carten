@@ -1,42 +1,43 @@
-# Deployment (GitHub)
+# Deployment
 
 Quellcode: [github.com/abx-git/carten](https://github.com/abx-git/carten)
 
-## Was automatisch läuft
+## GitHub Pages (Carten-UI)
 
-Bei jedem Push auf `main` startet **GitHub Actions**:
+Die **Weboberfläche** von Carten (`g2`) wird bei jedem Push auf `main` gebaut und unter **GitHub Pages** veröffentlicht:
 
-- **CI** — baut die Karteikarten-App (Root) und **Carten** (`g2/`).
-- **Container** — baut ein Docker-Image und legt es unter  
-  `ghcr.io/abx-git/carten-g2:latest` ab (GitHub Container Registry).
+**https://abx-git.github.io/carten/**
 
-## Carten (`g2`) öffentlich hosten
+Der Workflow ist [`.github/workflows/pages.yml`](.github/workflows/pages.yml). GitHub Pages liefert nur **statische Dateien** — kein Node, keine WebSockets auf `github.io` selbst.
 
-`g2` braucht einen **Node-Prozess mit WebSockets** (kein reines GitHub Pages).
+### Mehrspieler aktivieren
 
-### Option A — Render (empfohlen, gratis Tier)
+1. **Server** einmal hosten (Docker-Image aus CI: `ghcr.io/abx-git/carten-g2:latest`, oder Render-Blueprint `render.yaml`).
+2. Im GitHub-Repo **Settings → Secrets and variables → Actions → Variables** die Variable **`SOCKET_URL`** setzen (z. B. `https://carten-g2.onrender.com`, ohne Slash am Ende).
+3. Workflow **Deploy GitHub Pages** erneut ausführen (Push auf `main` oder manuell unter Actions).
 
-1. [Render Dashboard](https://dashboard.render.com/) → **New** → **Blueprint**.
-2. Repository `abx-git/carten` verbinden.
-3. `render.yaml` im Repo wird erkannt; Service **carten-g2** deployen.
-4. Öffentliche URL kopieren (z. B. `https://carten-g2.onrender.com`).
+Die gebaute Seite verbindet sich dann mit diesem Server für Echtzeit-Spiel.
 
-### Option B — Docker überall
+### Lokal mit Server
+
+```bash
+cd g2
+npm install
+npm run dev
+```
+
+## Optional: nur Server (ohne Pages)
 
 ```bash
 docker pull ghcr.io/abx-git/carten-g2:latest
 docker run --rm -p 3852:3852 -e PORT=3852 ghcr.io/abx-git/carten-g2:latest
 ```
 
-Auf PaaS (Railway, Fly.io, etc.): Root-Verzeichnis `g2`, Build per `g2/Dockerfile`,  
-`HOST=0.0.0.0`, `PORT` vom Anbieter setzen lassen.
+## Karteikarten (Repo-Root)
 
-## Grok Build
+Die App im Repo-Root (`Cards`) ist rein lokal im Browser — für GitHub Pages ist nicht vorgesehen; lokal: `npm run dev` im Root.
 
-Die private Vorschau **https://g2.apps.grok.bot** wird weiter aus dem Cursor-Repo gebaut  
-und ist unabhängig von GitHub Actions. Beide können parallel laufen.
+## CI
 
-## Cards (Root) lokal / statisch
-
-Die Karteikarten-App im Repo-Root ist rein clientseitig (`localStorage`).  
-Für Produktion: `npm run build && npm start` im Root, oder eigener Static-Host nach `next build`.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) baut Root und `g2` bei jedem Push.  
+[`.github/workflows/publish-g2-container.yml`](.github/workflows/publish-g2-container.yml) pusht das Docker-Image nach GHCR.

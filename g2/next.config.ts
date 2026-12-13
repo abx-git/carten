@@ -1,9 +1,21 @@
 import type { NextConfig } from "next";
 
+const forGitHubPages = process.env.GITHUB_PAGES === "true";
+const pagesBasePath = "/carten";
+
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  ...(forGitHubPages
+    ? {
+        output: "export",
+        basePath: pagesBasePath,
+        assetPrefix: pagesBasePath,
+        trailingSlash: true,
+        images: { unoptimized: true },
+      }
+    : {
+        cacheComponents: true,
+        partialPrefetching: true,
+      }),
   turbopack: {
     root: __dirname,
     rules: {

@@ -30,7 +30,17 @@ Standard: [http://127.0.0.1:3852](http://127.0.0.1:3852) (`PORT` und `HOST` per 
 | `lib/cards/decks.ts` | Erweiterbare Deck-Registry |
 | `components/game-table.tsx` | Tisch-UI (smartphone-first) |
 
-## Produktion
+## GitHub Pages
+
+Statischer Build (wie in CI):
+
+```bash
+GITHUB_PAGES=true npm run build
+```
+
+Ausgabe in `out/` — siehe [DEPLOY.md](../DEPLOY.md) im Repo-Root.
+
+## Produktion (mit Socket-Server)
 
 ```bash
 npm run build

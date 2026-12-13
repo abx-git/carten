@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { listDeckOptions } from "@/lib/cards/decks";
 import type { DeckId } from "@/lib/cards/types";
-import { getSocket } from "@/lib/socket-client";
+import { getSocket, isSocketConfigured } from "@/lib/socket-client";
 import { whenSocketReady } from "@/lib/socket-connect";
 import { loadPlayerName, savePlayerName, saveSeatToken } from "@/lib/session";
 
@@ -98,7 +98,7 @@ export function Lobby() {
           deckId,
         });
       });
-      router.push(`/room/${room}`);
+      router.push(`/room?code=${encodeURIComponent(room)}`);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Konnte den Raum nicht betreten.",
@@ -120,6 +120,20 @@ export function Lobby() {
           Raum wählen, Platz nehmen, Karten spielen.
         </p>
       </div>
+
+      {!isSocketConfigured() ? (
+        <p
+          className="rounded-xl border border-amber-500/35 bg-amber-950/45 px-3 py-2 text-sm text-amber-100"
+          role="status"
+        >
+          Mehrspieler braucht einen Carten-Server. Trage unter GitHub{" "}
+          <span className="font-mono text-xs">Settings → Variables → SOCKET_URL</span>{" "}
+          die URL deines Node-Servers ein (z. B. von Render, siehe DEPLOY.md) und
+          deploye erneut — oder spiele lokal mit{" "}
+          <span className="font-mono text-xs">npm run dev</span> in{" "}
+          <span className="font-mono text-xs">g2</span>.
+        </p>
+      ) : null}
 
       <div className="game-panel space-y-4 rounded-2xl p-5">
         <div className="grid gap-2">
