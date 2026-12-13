@@ -1,328 +1,214 @@
 "use client";
 
-import { CardBack, OpponentHandStack } from "@/components/card-back";
+import { useState } from "react";
+import { CardBack } from "@/components/card-back";
 import { PlayingCardView } from "@/components/playing-card";
 import { Badge } from "@/components/ui/badge";
-import type { PlayingCard } from "@/lib/cards/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { PlayerPublic, RoomPrivateState } from "@/lib/game/types";
 import { cn } from "@/lib/utils";
 
 type GameTableProps = {
   state: RoomPrivateState;
-  isYourTurn: boolean;
-  playableIds: Set<string>;
+  isDealer: boolean;
   onPlayCard: (cardId: string) => void;
-  onDraw: () => void;
+  onReveal: (count: number) => void;
+  onDeal: (cardsPerPlayer: number) => void;
 };
 
 export function GameTable({
   state,
-  isYourTurn,
-  playableIds,
+  isDealer,
   onPlayCard,
-  onDraw,
+  onReveal,
+  onDeal,
 }: GameTableProps) {
-  const youSlot = state.you?.slot;
-  const ordered = orderSeats(state.players, youSlot);
-  const currentName =
-    state.players.find((p) => p.slot === state.currentPlayerSlot)?.name ??
-    "—";
-
-  const statusLine =
-    state.phase === "lobby"
-      ? "Warte auf den Start …"
-      : state.phase === "finished"
-        ? `${state.players.find((p) => p.slot === state.winnerSlot)?.name ?? "Jemand"} gewinnt!`
-        : isYourTurn
-          ? "Du bist am Zug"
-          : `${currentName} ist am Zug`;
+  const you = state.you;
+  const [revealCount, setRevealCount] = useState(1);
+  const [dealSize, setDealSize] = useState(state.dealSize);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="game-felt relative mx-auto w-full max-w-3xl overflow-hidden rounded-[2.5rem] border-[8px] border-amber-700/80 bg-gradient-to-b from-emerald-600 via-emerald-800 to-emerald-950 px-4 pb-6 pt-4 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_2px_0_rgba(255,255,255,0.08)] ring-2 ring-amber-400/20 sm:px-8 sm:pb-8">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-30"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 50% 45%, rgba(255,255,255,0.12) 0%, transparent 55%)",
-          }}
-        />
-        <div className="relative mb-2 flex flex-wrap items-center justify-between gap-2 px-2">
-          <Badge
-            variant="secondary"
-            className="border-0 bg-black/25 text-emerald-50"
-          >
-            {statusLine}
-          </Badge>
-          {state.phase === "playing" ? (
-            <span className="text-xs text-emerald-100/80">
-              Nachziehstapel: {state.drawPileCount}
+    <div className="flex flex-col gap-3">
+      <div className="game-felt relative mx-auto w-full max-w-lg overflow-hidden rounded-3xl border-[6px] border-amber-800/80 px-3 pb-4 pt-3 shadow-xl">
+        <div className="mb-2 flex flex-wrap gap-2">
+          {state.players.map((p) => (
+            <PlayerChip key={p.slot} player={p} state={state} />
+          ))}
+        </div>
+
+        <div className="flex items-center justify-center gap-4 py-4">
+          <Pile
+            label="Verdeckt"
+            count={state.stockCount}
+            faceDown
+            highlight={isDealer && state.phase === "playing"}
+          />
+          <Pile
+            label="Offen"
+            count={state.openCount}
+            card={state.topOpen}
+            highlight={state.openCount > 0}
+          />
+        </div>
+
+        {state.phase === "dealing" && isDealer ? (
+          <div className="mx-auto max-w-xs space-y-2 rounded-xl bg-black/35 p-3">
+            <p className="text-center text-sm font-medium text-amber-100">
+              Du bist Geber — Karten verteilen
+            </p>
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                min={1}
+                max={13}
+                value={dealSize}
+                onChange={(e) => setDealSize(Number(e.target.value))}
+                className="border-white/15 bg-black/40"
+              />
+              <Button
+                type="button"
+                className="game-cta shrink-0"
+                onClick={() => onDeal(dealSize)}
+              >
+                Geben
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {state.phase === "playing" && isDealer ? (
+          <div className="mx-auto flex max-w-xs flex-wrap items-center justify-center gap-2 rounded-xl bg-black/30 p-2">
+            <span className="w-full text-center text-xs text-emerald-100/80">
+              Vom Stapel aufdecken
             </span>
-          ) : null}
-        </div>
+            {[1, 2, 3].map((n) => (
+              <Button
+                key={n}
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => onReveal(n)}
+                disabled={state.stockCount < n}
+              >
+                {n}
+              </Button>
+            ))}
+            <Input
+              type="number"
+              min={1}
+              max={state.stockCount || 1}
+              value={revealCount}
+              onChange={(e) => setRevealCount(Number(e.target.value))}
+              className="h-8 w-14 border-white/15 bg-black/40 px-2 text-center text-sm"
+            />
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onReveal(revealCount)}
+              disabled={state.stockCount === 0}
+            >
+              OK
+            </Button>
+          </div>
+        ) : null}
 
-        <SeatRow seats={ordered.top} state={state} />
-
-        <div className="relative flex min-h-[200px] items-center justify-center gap-6 py-4 sm:min-h-[220px] sm:gap-10">
-          <SideSeats seats={ordered.left} state={state} side="left" />
-          <TableCenter
-            phase={state.phase}
-            topDiscard={state.topDiscard}
-            drawCount={state.drawPileCount}
-            isYourTurn={isYourTurn}
-            onDraw={onDraw}
-          />
-          <SideSeats seats={ordered.right} state={state} side="right" />
-        </div>
-
-        {ordered.bottom ? (
-          <SeatAnchor
-            player={ordered.bottom}
-            state={state}
-            position="bottom"
-            className="mt-2"
-          />
+        {state.phase === "lobby" ? (
+          <p className="text-center text-sm text-emerald-100/75">
+            Warte auf Mitspieler …
+          </p>
         ) : null}
       </div>
 
-      <PlayerHand
-        phase={state.phase}
-        hand={state.you?.hand ?? []}
-        isYourTurn={isYourTurn}
-        playableIds={playableIds}
-        onPlayCard={onPlayCard}
-      />
-    </div>
-  );
-}
-
-function TableCenter({
-  phase,
-  topDiscard,
-  drawCount,
-  isYourTurn,
-  onDraw,
-}: {
-  phase: RoomPrivateState["phase"];
-  topDiscard: PlayingCard | null;
-  drawCount: number;
-  isYourTurn: boolean;
-  onDraw: () => void;
-}) {
-  if (phase === "lobby") {
-    return (
-      <div className="rounded-2xl border border-dashed border-emerald-400/40 bg-black/15 px-8 py-10 text-center text-sm text-emerald-100/90">
-        Karten liegen bereit.
-        <br />
-        Der Gastgeber startet das Spiel.
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-4 sm:gap-6">
-      <div className="flex flex-col items-center gap-2">
-        <p className="text-[10px] font-medium uppercase tracking-wider text-emerald-200/70">
-          Ziehen
+      <section className="rounded-2xl border border-white/10 bg-black/25 p-2 pb-3 backdrop-blur-sm">
+        <p className="mb-2 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Deine Hand ({you?.hand.length ?? 0})
         </p>
-        {phase === "playing" && isYourTurn ? (
-          <button
-            type="button"
-            onClick={onDraw}
-            className="transition hover:scale-105 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
-            aria-label="Karte vom Nachziehstapel ziehen"
-          >
-            <CardBack count={drawCount} />
-          </button>
-        ) : (
-          <CardBack count={drawCount} />
-        )}
-      </div>
-      <div className="flex flex-col items-center gap-2">
-        <p className="text-[10px] font-medium uppercase tracking-wider text-emerald-200/70">
-          Ablage
-        </p>
-        {topDiscard ? (
-          <PlayingCardView card={topDiscard} size="lg" disabled />
-        ) : (
-          <div className="flex h-32 w-24 items-center justify-center rounded-xl border border-dashed border-emerald-400/30 text-emerald-200/50">
-            —
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function PlayerHand({
-  phase,
-  hand,
-  isYourTurn,
-  playableIds,
-  onPlayCard,
-}: {
-  phase: RoomPrivateState["phase"];
-  hand: PlayingCard[];
-  isYourTurn: boolean;
-  playableIds: Set<string>;
-  onPlayCard: (cardId: string) => void;
-}) {
-  return (
-    <div className="rounded-2xl border bg-card/80 p-4 shadow-sm backdrop-blur-sm">
-      <p className="mb-3 text-sm font-medium">Deine Hand</p>
-      {hand.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {phase === "lobby"
-            ? "Karten werden nach Start ausgeteilt."
-            : "Keine Karten."}
-        </p>
-      ) : (
-        <div className="flex flex-wrap justify-center gap-1 sm:flex-nowrap sm:justify-center sm:overflow-x-auto sm:pb-1">
-          {hand.map((card, index) => {
-            const playable =
-              phase === "playing" && isYourTurn && playableIds.has(card.id);
-            return (
-              <div
+        {state.phase === "playing" && you?.hand.length ? (
+          <div className="flex gap-1 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
+            {you.hand.map((card) => (
+              <PlayingCardView
                 key={card.id}
-                className={cn(
-                  "transition-transform sm:-ml-6 sm:first:ml-0",
-                  playable && "z-10 -translate-y-2",
-                )}
-                style={
-                  hand.length > 1
-                    ? { zIndex: playable ? 20 : index }
-                    : undefined
-                }
-              >
-                <PlayingCardView
-                  card={card}
-                  selected={playable}
-                  disabled={!playable}
-                  onClick={() => playable && onPlayCard(card.id)}
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {phase === "playing" && isYourTurn ? (
-        <p className="mt-2 text-center text-xs text-muted-foreground">
-          Lege eine passende Karte ab oder tippe auf den Nachziehstapel.
-        </p>
-      ) : null}
+                card={card}
+                size="phone"
+                onClick={() => onPlayCard(card.id)}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="px-1 text-sm text-muted-foreground">
+            {state.phase === "playing"
+              ? "Keine Karten."
+              : "Karten kommen nach dem Austeilen."}
+          </p>
+        )}
+        {state.phase === "playing" ? (
+          <p className="mt-2 text-center text-[11px] text-muted-foreground">
+            Tippe eine Karte, um sie auf den offenen Stapel zu legen.
+          </p>
+        ) : null}
+      </section>
     </div>
   );
 }
 
-function orderSeats(players: PlayerPublic[], youSlot: number | undefined) {
-  if (youSlot === undefined) {
-    return {
-      top: players,
-      left: [] as PlayerPublic[],
-      right: [] as PlayerPublic[],
-      bottom: null as PlayerPublic | null,
-    };
-  }
-  const idx = players.findIndex((p) => p.slot === youSlot);
-  const rotated = [...players.slice(idx), ...players.slice(0, idx)];
-  const [bottom, ...others] = rotated;
-  const top: PlayerPublic[] = [];
-  const left: PlayerPublic[] = [];
-  const right: PlayerPublic[] = [];
-  others.forEach((p, i) => {
-    if (others.length <= 3) {
-      top.push(p);
-      return;
-    }
-    if (i < 2) top.push(p);
-    else if (i % 2 === 0) left.push(p);
-    else right.push(p);
-  });
-  return { top, left, right, bottom };
-}
-
-function SeatRow({
-  seats,
-  state,
-}: {
-  seats: PlayerPublic[];
-  state: RoomPrivateState;
-}) {
-  if (seats.length === 0) return <div className="min-h-2" />;
-  return (
-    <div className="flex flex-wrap items-end justify-center gap-8 px-2 pb-2 pt-1">
-      {seats.map((p) => (
-        <SeatAnchor key={p.slot} player={p} state={state} position="top" />
-      ))}
-    </div>
-  );
-}
-
-function SideSeats({
-  seats,
-  state,
-  side,
-}: {
-  seats: PlayerPublic[];
-  state: RoomPrivateState;
-  side: "left" | "right";
-}) {
-  if (seats.length === 0) return null;
-  return (
-    <div
-      className={cn(
-        "hidden w-24 shrink-0 flex-col gap-6 sm:flex",
-        side === "left" ? "items-end" : "items-start",
-      )}
-    >
-      {seats.map((p) => (
-        <SeatAnchor key={p.slot} player={p} state={state} position={side} />
-      ))}
-    </div>
-  );
-}
-
-function SeatAnchor({
+function PlayerChip({
   player,
   state,
-  position,
-  className,
 }: {
   player: PlayerPublic;
   state: RoomPrivateState;
-  position: "top" | "bottom" | "left" | "right";
-  className?: string;
 }) {
-  const active =
-    state.currentPlayerSlot === player.slot && state.phase === "playing";
-  const showHand = state.phase !== "lobby" && player.handCount > 0;
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "border-white/15 bg-black/30 text-emerald-50",
+        !player.connected && "opacity-50",
+        player.isHost && "border-emerald-400/50",
+        player.isDealer && "border-amber-400/60 bg-amber-500/20",
+      )}
+    >
+      {player.name}
+      {player.isHost ? " · Host" : ""}
+      {player.isDealer ? " · Geber" : ""}
+      {state.phase !== "lobby" ? ` (${player.handCount})` : ""}
+    </Badge>
+  );
+}
 
+function Pile({
+  label,
+  count,
+  faceDown,
+  card,
+  highlight,
+}: {
+  label: string;
+  count: number;
+  faceDown?: boolean;
+  card?: RoomPrivateState["topOpen"];
+  highlight?: boolean;
+}) {
   return (
     <div
       className={cn(
         "flex flex-col items-center gap-1",
-        position === "bottom" && "w-full",
-        className,
+        highlight && "scale-105",
       )}
     >
-      <div
-        className={cn(
-          "rounded-full border px-3 py-1 text-xs font-medium shadow-sm",
-          active
-            ? "border-amber-300 bg-amber-400/95 text-amber-950"
-            : "border-white/10 bg-black/30 text-emerald-50",
-          !player.connected && "opacity-60",
-        )}
-      >
-        {player.name}
-        {player.isHost ? " ★" : ""}
-        {!player.connected ? " (offline)" : ""}
-      </div>
-      {showHand ? (
-        <OpponentHandStack count={player.handCount} />
-      ) : state.phase === "lobby" ? (
-        <span className="text-[10px] text-emerald-200/60">bereit</span>
-      ) : null}
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/70">
+        {label}
+      </span>
+      {faceDown ? (
+        <CardBack count={count} className="!h-[4.25rem] !w-[3.1rem]" />
+      ) : card ? (
+        <PlayingCardView card={card} size="table" disabled />
+      ) : (
+        <div className="flex h-[4.25rem] w-[3.1rem] items-center justify-center rounded-lg border border-dashed border-white/25 text-xs text-white/40">
+          leer
+        </div>
+      )}
     </div>
   );
 }

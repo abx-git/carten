@@ -9,7 +9,7 @@ type PlayingCardViewProps = {
   selected?: boolean;
   disabled?: boolean;
   onClick?: () => void;
-  size?: "sm" | "md" | "lg";
+  size?: "phone" | "table" | "lg";
 };
 
 export function PlayingCardView({
@@ -17,15 +17,15 @@ export function PlayingCardView({
   selected,
   disabled,
   onClick,
-  size = "md",
+  size = "phone",
 }: PlayingCardViewProps) {
   const red = isRedSuit(card.suit);
   const sizeClass =
-    size === "sm"
-      ? "h-20 w-14 text-sm"
-      : size === "lg"
-        ? "h-32 w-24 text-xl"
-        : "h-24 w-[4.5rem] text-base";
+    size === "lg"
+      ? "h-28 w-20 text-lg"
+      : size === "table"
+        ? "h-[4.25rem] w-[3.1rem] text-sm"
+        : "h-[3.75rem] w-[2.65rem] text-xs";
 
   return (
     <button
@@ -33,14 +33,26 @@ export function PlayingCardView({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex flex-col items-start justify-between rounded-xl border-2 bg-white p-2 font-semibold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-950",
-        red ? "text-red-600" : "text-zinc-900 dark:text-zinc-100",
-        selected ? "border-primary ring-2 ring-primary/30" : "border-border",
+        "relative flex shrink-0 flex-col justify-between rounded-lg border bg-gradient-to-b from-white to-zinc-100 p-1.5 font-bold shadow-[0_3px_8px_rgba(0,0,0,0.35)] transition active:scale-95 disabled:opacity-40",
+        red ? "text-red-600" : "text-zinc-900",
+        selected
+          ? "-translate-y-2 border-amber-400 ring-2 ring-amber-300/50"
+          : "border-zinc-300/80",
         sizeClass,
       )}
     >
-      <span>{card.rank}</span>
-      <span className="text-2xl leading-none">{suitGlyph(card.suit)}</span>
+      <span className="leading-none">{card.rank}</span>
+      <span
+        className={cn(
+          "self-center leading-none",
+          size === "lg" ? "text-3xl" : "text-xl",
+        )}
+      >
+        {suitGlyph(card.suit)}
+      </span>
+      <span className="self-end rotate-180 leading-none opacity-80">
+        {card.rank}
+      </span>
     </button>
   );
 }

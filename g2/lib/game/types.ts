@@ -1,6 +1,6 @@
 import type { DeckId, PlayingCard } from "@/lib/cards/types";
 
-export type RoomPhase = "lobby" | "playing" | "finished";
+export type RoomPhase = "lobby" | "dealing" | "playing";
 
 export type PlayerPublic = {
   slot: number;
@@ -8,6 +8,7 @@ export type PlayerPublic = {
   connected: boolean;
   handCount: number;
   isHost: boolean;
+  isDealer: boolean;
 };
 
 export type PlayerPrivate = PlayerPublic & {
@@ -19,10 +20,11 @@ export type RoomPublicState = {
   phase: RoomPhase;
   deckId: DeckId;
   players: PlayerPublic[];
-  topDiscard: PlayingCard | null;
-  drawPileCount: number;
-  currentPlayerSlot: number | null;
-  winnerSlot: number | null;
+  topOpen: PlayingCard | null;
+  openCount: number;
+  stockCount: number;
+  dealerSlot: number | null;
+  dealSize: number;
   log: string[];
 };
 

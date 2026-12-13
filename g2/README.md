@@ -1,17 +1,15 @@
-# g2
+# Carten (g2)
 
-**g2** ist eine Online-Karten-SPA: Mehrere Spieler treten per **Raum-ID** einem Raum bei und spielen gemeinsam **Crazy Eights** in Echtzeit (WebSockets). Jeder Raum wählt ein **Kartendeck**; neue Decks legst du in `lib/cards/decks.ts` an.
+Mobiler **Kartentisch** für mehrere Spieler: Ihr betretet denselben **Raumnamen** (kein verstecktes Passwort — nur ein gemeinsames Codewort), der Erste wählt das **Deck**, ein **Geber** verteilt Karten; danach legt jeder frei von der Hand auf den **offenen Stapel**. Restliche Karten liegen **verdeckt**; der Geber kann 1–n davon aufdecken.
 
 ## Ablauf
 
-1. Lobby: Namen eingeben, Raum erstellen oder mit **Raum-ID + geheimem Raum-Token** beitreten  
-2. Gastgeber wählt das Kartendeck (32 oder 52 Karten) und startet bei mindestens zwei Spielern  
-3. Am Zug: passende Karte legen (Farbe oder Wert, 8 = Joker) oder ziehen  
-4. Wer zuerst alle Karten abgelegt hat, gewinnt  
+1. **Lobby:** Spielername + Raumname (z. B. `BERLIN`) — erster Besucher ist Gastgeber und kann das Kartendeck wählen.  
+2. Ab **zwei Spielern:** Gastgeber startet → zufälliger **Geber**.  
+3. **Geber:** Legt pro Spieler 1–13 Karten ab, Rest = verdeckter Stapel; optional Karten vom Stapel auf den offenen Stapel legen.  
+4. **Spielen:** Jeder tippt Karten aus der Hand auf den offenen Stapel (ohne feste Kartenspiel-Regeln — ihr macht eure Hausregeln am Tisch).  
 
-Jeder Raum hat einen **geheimen Join-Token** (vom Gastgeber weitergeben). Jeder Spieler erhält einen **Sitz-Token** nur für sich (lokal gespeichert) zum Wiederverbinden.
-
-Raumzustand liegt im Server-Arbeitsspeicher; leere Räume werden entfernt, wenn niemand verbunden ist.
+**Sitz-Token** (nur lokal) erlaubt Wiederverbinden im selben Raum. Raumzustand liegt im Server-RAM; leere Räume werden aufgeräumt, wenn niemand verbunden ist.
 
 ## Starten
 
@@ -21,16 +19,16 @@ npm install
 npm run dev
 ```
 
-Standard: [http://127.0.0.1:3852](http://127.0.0.1:3852) (`PORT` und `HOST` sind per Umgebungsvariable änderbar).
+Standard: [http://127.0.0.1:3852](http://127.0.0.1:3852) (`PORT` und `HOST` per Umgebungsvariable).
 
 ## Struktur
 
 | Pfad | Zweck |
 |------|--------|
 | `server.ts` | HTTP + Next.js + Socket.io |
-| `server/room-store.ts` | Räume, Spieler, Spielzustand |
+| `server/room-store.ts` | Räume, Geber, Stapel, Spielzüge |
 | `lib/cards/decks.ts` | Erweiterbare Deck-Registry |
-| `lib/game/crazy-eights.ts` | Spielregeln |
+| `components/game-table.tsx` | Tisch-UI (smartphone-first) |
 
 ## Produktion
 

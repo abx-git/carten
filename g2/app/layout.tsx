@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "g2 — Online Karten",
+  title: "Carten — Karten am Tisch",
   description:
-    "Erstelle oder tritt einem Raum bei und spielt gemeinsam Crazy Eights in Echtzeit.",
+    "Mobiler Kartentisch: Raum betreten, Deck wählen, Geber verteilt, gemeinsam spielen.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

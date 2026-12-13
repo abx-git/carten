@@ -1,8 +1,7 @@
 "use client";
 
-const NAME_KEY = "g2-player-name";
-const ROOM_SECRETS_KEY = "g2-room-secrets";
-const SEAT_TOKENS_KEY = "g2-seat-tokens";
+const NAME_KEY = "carten-player-name";
+const SEAT_TOKENS_KEY = "carten-seat-tokens";
 
 export function loadPlayerName(): string {
   if (typeof window === "undefined") return "";
@@ -15,10 +14,10 @@ export function savePlayerName(name: string) {
 
 type TokenMap = Record<string, string>;
 
-function loadMap(key: string): TokenMap {
+function loadMap(): TokenMap {
   if (typeof window === "undefined") return {};
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(SEAT_TOKENS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as TokenMap;
     return typeof parsed === "object" && parsed ? parsed : {};
@@ -27,28 +26,13 @@ function loadMap(key: string): TokenMap {
   }
 }
 
-function saveMap(key: string, map: TokenMap) {
-  localStorage.setItem(key, JSON.stringify(map));
-}
-
-export function saveRoomSecret(roomId: string, secret: string) {
-  const map = loadMap(ROOM_SECRETS_KEY);
-  map[roomId.toUpperCase()] = secret;
-  saveMap(ROOM_SECRETS_KEY, map);
-}
-
-export function loadRoomSecret(roomId: string): string {
-  const map = loadMap(ROOM_SECRETS_KEY);
-  return map[roomId.toUpperCase()] ?? "";
-}
-
 export function saveSeatToken(roomId: string, token: string) {
-  const map = loadMap(SEAT_TOKENS_KEY);
+  const map = loadMap();
   map[roomId.toUpperCase()] = token;
-  saveMap(SEAT_TOKENS_KEY, map);
+  localStorage.setItem(SEAT_TOKENS_KEY, JSON.stringify(map));
 }
 
 export function loadSeatToken(roomId: string): string {
-  const map = loadMap(SEAT_TOKENS_KEY);
+  const map = loadMap();
   return map[roomId.toUpperCase()] ?? "";
 }
