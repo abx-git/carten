@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Carten static site
+    name: Build Feed Guard SPA
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,20 +24,13 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: g2/package-lock.json
-      - name: Install
-        working-directory: g2
-        run: npm ci
-      - name: Build for GitHub Pages
-        working-directory: g2
+      - run: npm ci
+      - run: npm run build
         env:
           GITHUB_PAGES: "true"
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
-        run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: g2/out
+          path: dist
 
   deploy:
     name: Publish to github.io

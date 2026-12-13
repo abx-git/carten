@@ -1,46 +1,51 @@
-# Repository
+# Feed Guard (Shopify · Merchant Center Diagnose)
 
-Dieses Repository enthält zwei Web-Apps:
+Automatischer **Prüf- und Reparatur-Prototyp** für Shopify-Händler: Erkennt Abweichungen zwischen **JSON-LD** im HTML, **sichtbarem Endpreis** und Pflichtfeldern für **Google Shopping** — Vorbereitung für Feed-/Theme-Korrekturen und spätere 301-Reparatur defekter URLs.
 
-| Ordner | Beschreibung |
-|--------|----------------|
-| `/` (Root) | **Cards** — Karteikarten lokal im Browser |
-| `g2/` | **g2** — Multiplayer-Karten per Raum-ID (Echtzeit) |
+## MVP (dieses Repository)
 
-Details zu **g2** stehen in [g2/README.md](./g2/README.md).
+- **Statische SPA** (Preact + Vite), hostbar auf **GitHub Pages**
+- Keine Shopify-/Google-Secrets im Client — Abruf über konfigurierbaren **CORS-Proxy** / Serverless-Worker-URL
+- **URL-Scanner**, JSON-LD-Parser, regelbasierter Prüf-Agent mit Merchant-Fehlercodes (`price_mismatch`, `availability_mismatch`, …)
+- **Patch-Generator** mit kopierbarem JSON-LD-Soll-Snippet
+- **Beispiel-Testfälle** für typische Theme-/Rabatt-App-Probleme
+- **Demo-Ansicht** für künftige Shopify OAuth, Webhooks, Theme App Extension, Merchant API, 404-Redirects
 
-**GitHub:** [abx-git/carten](https://github.com/abx-git/carten) — **Carten live:** [abx-git.github.io/carten](https://abx-git.github.io/carten/) (GitHub Pages). Mehrspieler-Server: [DEPLOY.md](./DEPLOY.md).
+Live (nach Pages-Aktivierung): **https://abx-git.github.io/carten/**
 
----
-
-# Cards
-
-**Cards** ist eine kleine Karteikarten-App: Stapel anlegen, Vorder- und Rückseiten pflegen und im Lernmodus üben. Alle Daten bleiben im Browser (`localStorage`) — kein Server, kein Login.
-
-## Funktionen
-
-- Mehrere Stapel mit Name und Beschreibung
-- Karten hinzufügen und entfernen
-- Lernmodus mit Umdrehen, „Gewusst“ / „Noch üben“ und zufälliger Reihenfolge
-- Beim ersten Start ein Beispiel-Stapel (Deutsch → Englisch)
-
-## Lokal starten
+## Lokal entwickeln
 
 ```bash
 npm install
 npm run dev
 ```
 
-Die App läuft unter [http://127.0.0.1:3847](http://127.0.0.1:3847).
-
-## Produktion
+GitHub-Pages-Build lokal:
 
 ```bash
-npm run build
-npm start
+GITHUB_PAGES=true npm run build
+npm run preview
 ```
 
-## Technik
+## CORS-Proxy
 
-- [Next.js](https://nextjs.org/) (App Router)
-- TypeScript, Tailwind CSS, [shadcn/ui](https://ui.shadcn.com/)
+Shopify-Produktseiten blockieren direkte Browser-Requests von anderen Origins. In der App unter **CORS-Proxy** eine URL hinterlegen, z. B.:
+
+- `https://api.allorigins.win/raw?url=` (Standard, nur für Tests)
+- eigener **Cloudflare Worker** mit Platzhalter `{url}`
+
+Optional in `.env` (nicht committen):
+
+```
+VITE_CORS_PROXY=https://dein-worker.example/?url={url}
+```
+
+## Vollversion (Roadmap)
+
+- Shopify OAuth, Webhooks, Theme App Extension (App Embed)
+- Google Merchant API (`productstatuses`)
+- Automatische 301-Weiterleitungen bei 404-Produkt-URLs
+
+## Lizenz
+
+Privates Projekt — siehe Repository-Inhaber.
