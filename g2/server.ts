@@ -17,10 +17,17 @@ app.prepare().then(() => {
     handle(req, res, parsedUrl);
   });
 
+  const localOrigins = [
+    `http://${hostname}:${port}`,
+    `http://127.0.0.1:${port}`,
+    `http://localhost:${port}`,
+  ];
+
   const io = new Server(httpServer, {
     path: "/socket.io",
+    maxHttpBufferSize: 64 * 1024,
     cors: dev
-      ? { origin: true, credentials: true }
+      ? { origin: localOrigins, credentials: true }
       : { origin: false },
   });
 

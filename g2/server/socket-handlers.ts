@@ -1,11 +1,21 @@
 import type { Server, Socket } from "socket.io";
 import type { ClientToServerEvents } from "@/lib/socket-events";
 import { parseDeckId } from "@/lib/cards/decks";
+import { assertRoomCreateAllowed, clearRateLimit } from "@/server/rate-limit";
+import { normalizeRoomId } from "@/server/room-id";
 import {
   generateRoomCode,
   projectRoom,
   roomStore,
 } from "@/server/room-store";
+
+function leaveSocketRooms(socket: Socket) {
+  for (const room of socket.rooms) {
+    if (room !== socket.id) {
+      socket.leave(room);
+    }
+  }
+}
 
 function emitError(socket: Socket, message: string) {
   socket.emit("room:error", message);
@@ -35,7 +45,8 @@ export function registerSocketHandlers(io: Server) {
         ? P
         : never) => {
         try {
-          const roomId = (payload.roomId ?? generateRoomCode()).toUpperCase();
+          assertRoomCreateAllowed(socket.id);
+          const roomId = normalizeRoomId(payload.roomId ?? generateRoomCode());
           if (roomStore.getRoom(roomId)) {
             throw new Error("ROOM_EXISTS");
           }
@@ -46,6 +57,7 @@ export function registerSocketHandlers(io: Server) {
             payload.playerName,
           );
 
+          leaveSocketRooms(socket);
           roomStore.attachSocket(roomId, host.id, socket.id);
           socket.join(roomId);
           socket.emit("room:joined", {
@@ -62,13 +74,14 @@ export function registerSocketHandlers(io: Server) {
 
     socket.on("room:join", (payload) => {
       try {
-        const roomId = payload.roomId.toUpperCase();
+        const roomId = normalizeRoomId(payload.roomId);
         const { player } = roomStore.joinRoom(
           roomId,
           payload.playerName,
           payload.roomSecret,
           payload.seatToken,
         );
+        leaveSocketRooms(socket);
         roomStore.attachSocket(roomId, player.id, socket.id);
         socket.join(roomId);
         socket.emit("room:joined", {
@@ -139,6 +152,7 @@ export function registerSocketHandlers(io: Server) {
     socket.on("disconnect", () => {
       const link = roomStore.lookupSocket(socket.id);
       roomStore.detachSocket(socket.id);
+      clearRateLimit(socket.id);
       if (link) broadcastRoom(io, link.roomId);
     });
   });
@@ -168,6 +182,8 @@ function mapError(e: unknown): string {
       "Dein Sitz-Token passt nicht — mit Raum-Token neu beitreten.",
     INVALID_DECK: "Dieses Kartendeck gibt es nicht.",
     TOO_MANY_ROOMS: "Gerade sind zu viele Räume aktiv. Bitte später erneut.",
+    INVALID_ROOM_ID: "Ungültige Raum-ID (4–8 Zeichen, nur Buchstaben und Ziffern).",
+    RATE_LIMIT: "Zu viele neue Räume — bitte kurz warten.",
   };
   return messages[code] ?? "Etwas ist schiefgelaufen.";
 }

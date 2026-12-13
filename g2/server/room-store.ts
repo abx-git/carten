@@ -132,7 +132,55 @@ export class RoomStore {
     return this.rooms.get(roomId.toUpperCase());
   }
 
+  /** Drop this socket from any prior room so cleanup timers can run. */
+  releaseSocket(socketId: string) {
+    const link = this.socketToPlayer.get(socketId);
+    if (link) {
+      this.markPlayerOffline(link.roomId, link.playerId, socketId);
+      this.socketToPlayer.delete(socketId);
+    }
+    for (const room of this.rooms.values()) {
+      for (const player of room.players) {
+        if (player.socketId === socketId) {
+          player.connected = false;
+          player.socketId = "";
+        }
+      }
+      this.scheduleRoomCleanupIfEmpty(room.id);
+    }
+  }
+
+  private markPlayerOffline(
+    roomId: string,
+    playerId: string,
+    socketId: string,
+  ) {
+    const room = this.getRoom(roomId);
+    const player = room?.players.find((p) => p.id === playerId);
+    if (player && player.socketId === socketId) {
+      player.connected = false;
+      player.socketId = "";
+    }
+  }
+
+  private scheduleRoomCleanupIfEmpty(roomKey: string) {
+    const room = this.rooms.get(roomKey);
+    if (!room || room.players.some((p) => p.connected)) {
+      return;
+    }
+    if (this.roomCleanupTimers.has(roomKey)) return;
+    const timer = setTimeout(() => {
+      const current = this.rooms.get(roomKey);
+      if (current && !current.players.some((p) => p.connected)) {
+        this.rooms.delete(roomKey);
+      }
+      this.roomCleanupTimers.delete(roomKey);
+    }, EMPTY_ROOM_GRACE_MS);
+    this.roomCleanupTimers.set(roomKey, timer);
+  }
+
   attachSocket(roomId: string, playerId: string, socketId: string) {
+    this.releaseSocket(socketId);
     this.socketToPlayer.set(socketId, {
       roomId: roomId.toUpperCase(),
       playerId,
@@ -152,22 +200,20 @@ export class RoomStore {
 
   detachSocket(socketId: string) {
     const link = this.socketToPlayer.get(socketId);
-    if (!link) return;
+    if (!link) {
+      this.releaseSocket(socketId);
+      return;
+    }
     this.socketToPlayer.delete(socketId);
-    const room = this.getRoom(link.roomId);
-    const player = room?.players.find((p) => p.id === link.playerId);
-    if (player) player.connected = false;
-    if (room && !room.players.some((p) => p.connected)) {
-      const roomKey = room.id;
-      if (this.roomCleanupTimers.has(roomKey)) return;
-      const timer = setTimeout(() => {
-        const current = this.rooms.get(roomKey);
-        if (current && !current.players.some((p) => p.connected)) {
-          this.rooms.delete(roomKey);
+    this.markPlayerOffline(link.roomId, link.playerId, socketId);
+    this.scheduleRoomCleanupIfEmpty(link.roomId);
+    for (const room of this.rooms.values()) {
+      for (const player of room.players) {
+        if (player.socketId === socketId) {
+          player.connected = false;
+          player.socketId = "";
         }
-        this.roomCleanupTimers.delete(roomKey);
-      }, EMPTY_ROOM_GRACE_MS);
-      this.roomCleanupTimers.set(roomKey, timer);
+      }
     }
   }
 
@@ -175,7 +221,11 @@ export class RoomStore {
     return this.socketToPlayer.get(socketId);
   }
 
-  createRoom(roomId: string, deckId: DeckId, hostName: string): {
+  createRoom(
+    roomId: string,
+    deckId: DeckId,
+    hostName: string,
+  ): {
     room: Room;
     host: InternalPlayer;
   } {
