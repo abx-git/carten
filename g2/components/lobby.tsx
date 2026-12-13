@@ -22,7 +22,9 @@ import {
 } from "@/components/ui/select";
 import { listDeckOptions } from "@/lib/cards/decks";
 import type { DeckId } from "@/lib/cards/types";
+import { parseInviteInput } from "@/lib/invite";
 import { getSocket } from "@/lib/socket-client";
+import { whenSocketReady } from "@/lib/socket-connect";
 import {
   loadPlayerName,
   savePlayerName,
@@ -48,6 +50,7 @@ export function Lobby() {
   const [deckId, setDeckId] = useState<DeckId>("french-52");
   const [joinId, setJoinId] = useState("");
   const [joinToken, setJoinToken] = useState("");
+  const [invitePaste, setInvitePaste] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -57,27 +60,11 @@ export function Lobby() {
       setError(message);
       setPending(false);
     };
-    const onJoined = ({
-      roomId,
-      seatToken,
-      roomSecret,
-    }: {
-      roomId: string;
-      seatToken: string;
-      roomSecret?: string;
-    }) => {
-      saveSeatToken(roomId, seatToken);
-      if (roomSecret) saveRoomSecret(roomId, roomSecret);
-      setPending(false);
-      router.push(`/room/${roomId}`);
-    };
     socket.on("room:error", onError);
-    socket.on("room:joined", onJoined);
     return () => {
       socket.off("room:error", onError);
-      socket.off("room:joined", onJoined);
     };
-  }, [router]);
+  }, []);
 
   const ensureName = () => {
     const trimmed = name.trim();
@@ -89,25 +76,65 @@ export function Lobby() {
     return trimmed;
   };
 
-  const connect = () => {
-    const socket = getSocket();
-    if (!socket.connected) socket.connect();
-    return socket;
-  };
+  const waitForJoined = (
+    socket: ReturnType<typeof getSocket>,
+    roomId: string,
+  ) =>
+    new Promise<void>((resolve, reject) => {
+      const onErr = (msg: string) => {
+        cleanup();
+        reject(new Error(msg));
+      };
+      const onJoined = ({
+        seatToken,
+        roomSecret,
+      }: {
+        roomId: string;
+        seatToken: string;
+        roomSecret?: string;
+      }) => {
+        saveSeatToken(roomId, seatToken);
+        if (roomSecret) saveRoomSecret(roomId, roomSecret);
+        cleanup();
+        resolve();
+      };
+      const cleanup = () => {
+        socket.off("room:error", onErr);
+        socket.off("room:joined", onJoined);
+      };
+      socket.on("room:error", onErr);
+      socket.on("room:joined", onJoined);
+    });
 
-  const createRoom = () => {
+  const createRoom = async () => {
     const playerName = ensureName();
     if (!playerName) return;
     setError(null);
     setPending(true);
-    connect().emit("room:create", {
-      playerName,
-      deckId,
-      roomId: randomRoomCode(),
-    });
+    try {
+      const socket = await whenSocketReady();
+      const roomId = randomRoomCode();
+      const joined = waitForJoined(socket, roomId);
+      socket.emit("room:create", {
+        playerName,
+        deckId,
+        roomId,
+      });
+      await joined;
+      router.push(`/room/${roomId}`);
+    } catch (e) {
+      const msg =
+        e instanceof Error && e.message === "SOCKET_TIMEOUT"
+          ? "Server antwortet nicht. Bitte Seite neu laden."
+          : e instanceof Error
+            ? e.message
+            : "Raum konnte nicht erstellt werden.";
+      setError(msg);
+      setPending(false);
+    }
   };
 
-  const joinRoom = () => {
+  const joinRoom = async () => {
     const playerName = ensureName();
     if (!playerName) return;
     const code = joinId.trim().toUpperCase();
@@ -122,20 +149,42 @@ export function Lobby() {
     }
     setError(null);
     setPending(true);
-    connect().emit("room:join", {
-      roomId: code,
-      playerName,
-      roomSecret: token,
-    });
+    try {
+      const socket = await whenSocketReady();
+      const joined = waitForJoined(socket, code);
+      socket.emit("room:join", {
+        roomId: code,
+        playerName,
+        roomSecret: token,
+      });
+      await joined;
+      router.push(`/room/${code}`);
+    } catch (e) {
+      const msg =
+        e instanceof Error && e.message === "SOCKET_TIMEOUT"
+          ? "Server antwortet nicht. Bitte Seite neu laden."
+          : e instanceof Error
+            ? e.message
+            : "Beitritt fehlgeschlagen.";
+      setError(msg);
+      setPending(false);
+    }
+  };
+
+  const applyInvitePaste = () => {
+    const parsed = parseInviteInput(invitePaste);
+    if (parsed.roomId) setJoinId(parsed.roomId);
+    if (parsed.roomSecret) setJoinToken(parsed.roomSecret);
+    setInvitePaste("");
   };
 
   return (
     <div className="mx-auto grid max-w-4xl flex-1 gap-6 px-4 py-10 sm:px-6 lg:grid-cols-2">
-      <Card>
+      <Card className="game-panel border-emerald-500/25">
         <CardHeader>
-          <CardTitle>Raum erstellen</CardTitle>
+          <CardTitle className="font-heading text-xl">🎴 Neuer Tisch</CardTitle>
           <CardDescription>
-            Du bist Gastgeber und teilst Raum-ID plus geheimen Token.
+            Eröffne einen Raum und lade Freunde mit ID und Token ein.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -146,15 +195,16 @@ export function Lobby() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="z. B. Alex"
+              className="border-emerald-500/20 bg-black/20"
             />
           </div>
           <div className="grid gap-2">
-            <Label>Kartendeck für den Raum</Label>
+            <Label>Kartendeck</Label>
             <Select
               value={deckId}
               onValueChange={(v) => setDeckId(v as DeckId)}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full border-emerald-500/20 bg-black/20">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -165,36 +215,40 @@ export function Lobby() {
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              {decks.find((d) => d.id === deckId)?.description}
-            </p>
           </div>
           <Button
             type="button"
-            className="w-full"
+            className="game-cta w-full"
             disabled={pending}
             onClick={createRoom}
           >
-            Raum öffnen
+            Tisch eröffnen
           </Button>
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="game-panel border-amber-500/25">
         <CardHeader>
-          <CardTitle>Raum beitreten</CardTitle>
+          <CardTitle className="font-heading text-xl">🃏 Mitspielen</CardTitle>
           <CardDescription>
-            Raum-ID und geheimen Token vom Gastgeber eingeben.
+            Raum-ID und Token vom Gastgeber — oder Einladung einfügen.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-2">
-            <Label htmlFor="name-join">Dein Name</Label>
-            <Input
-              id="name-join"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <Label htmlFor="invite-paste">Einladung einfügen</Label>
+            <div className="flex gap-2">
+              <Input
+                id="invite-paste"
+                value={invitePaste}
+                onChange={(e) => setInvitePaste(e.target.value)}
+                placeholder="Raum … Token: …"
+                className="border-amber-500/20 bg-black/20 text-sm"
+              />
+              <Button type="button" variant="outline" onClick={applyInvitePaste}>
+                OK
+              </Button>
+            </div>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="room-id">Raum-ID</Label>
@@ -202,8 +256,8 @@ export function Lobby() {
               id="room-id"
               value={joinId}
               onChange={(e) => setJoinId(e.target.value.toUpperCase())}
-              placeholder="z. B. H7K2M9"
-              className="font-mono tracking-widest uppercase"
+              placeholder="H7K2M9"
+              className="font-mono tracking-[0.2em] uppercase border-amber-500/20 bg-black/20"
             />
           </div>
           <div className="grid gap-2">
@@ -212,34 +266,31 @@ export function Lobby() {
               id="room-token"
               value={joinToken}
               onChange={(e) => setJoinToken(e.target.value)}
-              placeholder="Geheimer Einladungs-Token"
-              className="font-mono text-sm"
+              className="font-mono text-sm border-amber-500/20 bg-black/20"
               autoComplete="off"
             />
           </div>
           <Button
             type="button"
             variant="secondary"
-            className="w-full"
+            className="w-full border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25"
             disabled={pending}
             onClick={joinRoom}
           >
-            Beitreten
+            Platz nehmen
           </Button>
         </CardContent>
       </Card>
 
       <div className="lg:col-span-2">
-        <Card className="border-dashed bg-muted/30">
+        <Card className="game-panel border-dashed border-white/10 bg-black/20">
           <CardContent className="flex flex-wrap items-center gap-3 pt-6 text-sm text-muted-foreground">
-            <Badge variant="outline">Live</Badge>
+            <Badge variant="outline" className="border-emerald-400/40 text-emerald-200">
+              Crazy Eights
+            </Badge>
             <p>
-              g2 ist eine Online-Karten-SPA: bis zu sechs Spieler pro Raum,
-              Echtzeit über WebSockets. Regeln:{" "}
-              <span className="text-foreground">Crazy Eights</span> (Farbe oder
-              Wert passen, 8er sind Joker). Weitere Kartendecks lassen sich in{" "}
-              <code className="rounded bg-muted px-1">lib/cards/decks.ts</code>{" "}
-              ergänzen.
+              Bis zu sechs Spieler, Echtzeit am grünen Tisch. Farbe oder Wert
+              passen — die 8 ist der Joker.
             </p>
           </CardContent>
         </Card>

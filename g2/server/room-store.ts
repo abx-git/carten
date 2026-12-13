@@ -118,12 +118,15 @@ export function projectRoom(
   return { ...base, you };
 }
 
+const EMPTY_ROOM_GRACE_MS = 10 * 60 * 1000;
+
 export class RoomStore {
   private rooms = new Map<string, Room>();
   private socketToPlayer = new Map<
     string,
     { roomId: string; playerId: string }
   >();
+  private roomCleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   getRoom(roomId: string): Room | undefined {
     return this.rooms.get(roomId.toUpperCase());
@@ -140,6 +143,11 @@ export class RoomStore {
       player.socketId = socketId;
       player.connected = true;
     }
+    const timer = this.roomCleanupTimers.get(roomId.toUpperCase());
+    if (timer) {
+      clearTimeout(timer);
+      this.roomCleanupTimers.delete(roomId.toUpperCase());
+    }
   }
 
   detachSocket(socketId: string) {
@@ -150,7 +158,16 @@ export class RoomStore {
     const player = room?.players.find((p) => p.id === link.playerId);
     if (player) player.connected = false;
     if (room && !room.players.some((p) => p.connected)) {
-      this.rooms.delete(room.id);
+      const roomKey = room.id;
+      if (this.roomCleanupTimers.has(roomKey)) return;
+      const timer = setTimeout(() => {
+        const current = this.rooms.get(roomKey);
+        if (current && !current.players.some((p) => p.connected)) {
+          this.rooms.delete(roomKey);
+        }
+        this.roomCleanupTimers.delete(roomKey);
+      }, EMPTY_ROOM_GRACE_MS);
+      this.roomCleanupTimers.set(roomKey, timer);
     }
   }
 

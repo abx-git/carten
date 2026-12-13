@@ -39,7 +39,7 @@ export function GameTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="relative mx-auto w-full max-w-3xl overflow-hidden rounded-[2.5rem] border-[6px] border-amber-900/50 bg-gradient-to-b from-emerald-700 via-emerald-800 to-emerald-950 px-4 pb-6 pt-4 shadow-xl sm:px-8 sm:pb-8">
+      <div className="game-felt relative mx-auto w-full max-w-3xl overflow-hidden rounded-[2.5rem] border-[8px] border-amber-700/80 bg-gradient-to-b from-emerald-600 via-emerald-800 to-emerald-950 px-4 pb-6 pt-4 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_2px_0_rgba(255,255,255,0.08)] ring-2 ring-amber-400/20 sm:px-8 sm:pb-8">
         <div
           className="pointer-events-none absolute inset-0 opacity-30"
           style={{

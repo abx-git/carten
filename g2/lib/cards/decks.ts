@@ -79,7 +79,9 @@ export function getDeck(id: DeckId): DeckDefinition {
 }
 
 export function parseDeckId(id: string): DeckId {
-  if (id in DECK_CATALOG) return id as DeckId;
+  if (Object.prototype.hasOwnProperty.call(DECK_CATALOG, id)) {
+    return id as DeckId;
+  }
   throw new Error("INVALID_DECK");
 }
 
