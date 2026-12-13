@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { PlayingCardView } from "@/components/playing-card";
+import { GameTable } from "@/components/game-table";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -128,90 +127,13 @@ export function RoomClient({ roomId }: { roomId: string }) {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
         <div className="space-y-6">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Spieltisch</CardTitle>
-              <CardDescription>
-                {state.phase === "lobby"
-                  ? "Warte auf Mitspieler, dann startet der Gastgeber."
-                  : state.phase === "finished"
-                    ? `${state.players.find((p) => p.id === state.winnerId)?.name ?? "Jemand"} hat gewonnen.`
-                    : `Am Zug: ${
-                        state.players.find(
-                          (p) => p.id === state.currentPlayerId,
-                        )?.name ?? "—"
-                      }`}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap items-center gap-6">
-              <div>
-                <p className="mb-2 text-xs text-muted-foreground">Ablage</p>
-                {state.topDiscard ? (
-                  <PlayingCardView card={state.topDiscard} size="lg" disabled />
-                ) : (
-                  <div className="flex h-32 w-24 items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
-                    —
-                  </div>
-                )}
-              </div>
-              <div className="text-sm text-muted-foreground">
-                <p>
-                  Nachziehstapel:{" "}
-                  <span className="font-medium text-foreground">
-                    {state.drawPileCount}
-                  </span>
-                </p>
-                {state.phase === "playing" && isYourTurn ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="mt-3"
-                    onClick={() => socket.emit("game:draw")}
-                  >
-                    Karte ziehen
-                  </Button>
-                ) : null}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Deine Hand</CardTitle>
-              <CardDescription>
-                {you
-                  ? `${you.hand.length} Karten`
-                  : "Du bist noch nicht im Spiel."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              {you?.hand.length ? (
-                you.hand.map((card) => {
-                  const playable =
-                    state.phase === "playing" &&
-                    isYourTurn &&
-                    playableIds.has(card.id);
-                  return (
-                    <PlayingCardView
-                      key={card.id}
-                      card={card}
-                      disabled={!playable}
-                      onClick={() =>
-                        playable && socket.emit("game:play", { cardId: card.id })
-                      }
-                    />
-                  );
-                })
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {state.phase === "lobby"
-                    ? "Karten werden nach Start ausgeteilt."
-                    : "Keine Karten auf der Hand."}
-                </p>
-              )}
-            </CardContent>
-          </Card>
+          <GameTable
+            state={state}
+            isYourTurn={isYourTurn}
+            playableIds={playableIds}
+            onPlayCard={(cardId) => socket.emit("game:play", { cardId })}
+            onDraw={() => socket.emit("game:draw")}
+          />
 
           {isHost && state.phase === "lobby" ? (
             <Card>
